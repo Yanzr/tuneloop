@@ -2,232 +2,121 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TuneLoop — PID / MPC Tuning Lab</title>
-<meta name="description" content="An offline, browser-based control tuning laboratory: simulate PID and MPC on first-order, second-order, integrating and dead-time plants, compare tunings, auto-tune, and export.">
-<link rel="stylesheet" href="styles.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 26 Q10 26 12 8 Q13 2 17 5 Q21 8 30 8' fill='none' stroke='%232dd4bf' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TuneLoop · Identification</title>
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 26 Q10 26 12 8 Q13 2 17 5 Q21 8 30 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="2" y1="8" x2="30" y2="8" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity=".45"/></svg>
-    <div>
-      <h1>TuneLoop</h1>
-      <p>PID / MPC tuning lab for robotics &amp; IoT control loops</p>
-    </div>
-  </div>
-  <div class="top-actions">
-    <span class="badge" title="No server, no build step, no network calls">100% offline · zero dependencies</span>
-    <button id="btn-share" class="btn ghost" type="button">Copy share link</button>
-    <button id="btn-reset" class="btn ghost" type="button">Reset</button>
-  </div>
+<header>
+<strong>
+<svg viewBox="0 0 40 40" width="36" height="36" fill="none" stroke="currentColor" stroke-width="3">
+<path d="M2 30H9V9H20V30H37M2 23Q12 23 16 16T38 15"/>
+</svg>TuneLoop</strong>
+<nav>
+<b>Identification</b>
+<a href="workspace.html">PID & MPC lab ↗</a>
+</nav>
 </header>
-
-<section class="hero" aria-label="Introduction">
-  <div class="hero-copy">
-    <p class="hero-kicker">GenHacks · Robotics &amp; IoT · control-systems lab bench</p>
-    <h2 class="hero-title">Stop crashing hardware to learn PID.<br>
-      <span>Tune it here — then watch MPC beat it on dead time.</span></h2>
-    <p class="hero-sub">TuneLoop simulates four real plant families (motor, robot joint,
-      quadcopter altitude, thermal chamber) with firmware-grade PID — anti-windup,
-      derivative filtering, saturation — against a real constrained MPC that plans
-      around transport delay. Auto-tune in one click, inject disturbances, compare
-      runs head-to-head, export gains to Arduino. No install, no server, no network.</p>
-    <div class="hero-cta">
-      <button id="btn-demo" class="btn primary big" type="button">▶ Run the 60-second guided demo</button>
-      <a class="btn ghost big" href="#benchmark">See the measured benchmark ↓</a>
-      <a class="btn ghost big" href="https://github.com/Yanzr/tuneloop" target="_blank" rel="noopener">GitHub ↗</a>
-    </div>
-  </div>
-  <ul class="hero-stats" aria-label="Measured headline results">
-    <li><strong>−37%</strong><span>IAE: MPC vs hand-tuned PID on the dead-time thermal plant (3.39 → 2.12)</span></li>
-    <li><strong>−76%</strong><span>IAE after one-click auto-tune on quadcopter altitude (1.40 → 0.33)</span></li>
-    <li><strong>4 plants · 3 tuners</strong><span>first / second order, integrator, dead time · Z–N, IMC, IAE search</span></li>
-    <li><strong>0 dependencies</strong><span>100% offline from <code>file://</code> · 26 unit tests · RK4 @ 100 Hz</span></li>
-  </ul>
-</section>
-
-<div id="demo-banner" class="demo-banner" hidden role="region" aria-label="Guided demo">
-  <div class="demo-main">
-    <div class="demo-head">
-      <strong id="demo-title"></strong>
-      <span id="demo-progress" class="demo-progress" aria-hidden="true"></span>
-    </div>
-    <p id="demo-caption"></p>
-    <p id="demo-metrics" class="demo-metrics"></p>
-    <pre id="demo-snippet" class="demo-snippet" hidden></pre>
-  </div>
-  <div class="demo-actions">
-    <button id="demo-back" class="btn ghost small" type="button">← Back</button>
-    <button id="demo-pause" class="btn ghost small" type="button">Pause</button>
-    <button id="demo-next" class="btn primary small" type="button">Next →</button>
-    <button id="demo-exit" class="btn ghost small" type="button">Exit demo ✕</button>
-  </div>
+<main>
+<div class="row">
+<div>
+<small>System identification　 ·　 First order + delay</small>
+<h1>Step response<span class="scopeMark"> / 01</span>
+</h1>
 </div>
-
-<main class="layout">
-  <!-- ======================= left: configuration ======================= -->
-  <aside class="panel controls" aria-label="Configuration">
-    <section>
-      <h2>Scenario preset</h2>
-      <div id="preset-list" class="preset-list" role="listbox" aria-label="Scenario presets"></div>
-    </section>
-
-    <section>
-      <h2>Plant model</h2>
-      <label class="field">
-        <span>Plant type</span>
-        <select id="plant-type">
-          <option value="first">First order — K / (τs + 1)</option>
-          <option value="second">Second order — Kω² / (s² + 2ζωs + ω²)</option>
-          <option value="integrator">Integrator + lag — K / (s(τs + 1))</option>
-          <option value="deadtime">Dead time — K·e^(−Ls) / (τs + 1)</option>
-        </select>
-      </label>
-      <div id="plant-params"></div>
-      <p class="hint" id="plant-equation"></p>
-    </section>
-
-    <section>
-      <h2>Controller</h2>
-      <div class="segmented" role="tablist" aria-label="Controller mode">
-        <button id="mode-pid" type="button" role="tab">PID</button>
-        <button id="mode-mpc" type="button" role="tab">MPC</button>
-      </div>
-      <div id="pid-params"></div>
-      <div id="mpc-params" hidden></div>
-      <p class="hint" id="controller-hint"></p>
-    </section>
-
-    <section>
-      <h2>Experiment</h2>
-      <div id="experiment-params"></div>
-      <label class="check"><input type="checkbox" id="dist-enabled"> Inject disturbance step</label>
-      <div id="dist-params"></div>
-      <label class="field">
-        <span>Disturbance enters at</span>
-        <select id="dist-kind">
-          <option value="input">Plant input (load torque / heat loss)</option>
-          <option value="output">Output (sensor bias / offset)</option>
-        </select>
-      </label>
-    </section>
-  </aside>
-
-  <!-- ======================= centre: chart + metrics ======================= -->
-  <section class="stage">
-    <div class="panel chart-panel">
-      <div class="chart-head">
-        <div>
-          <h2 id="chart-title">Step response</h2>
-          <p id="chart-subtitle" class="hint"></p>
-        </div>
-        <div class="chart-tools">
-          <label class="check small"><input type="checkbox" id="show-u" checked> control signal u(t)</label>
-          <label class="check small"><input type="checkbox" id="show-saved" checked> saved runs</label>
-          <button id="btn-save-run" class="btn primary" type="button">＋ Save run to compare</button>
-        </div>
-      </div>
-      <div class="chart-wrap">
-        <canvas id="chart" aria-label="Step response chart"></canvas>
-        <div id="chart-tooltip" class="tooltip" hidden></div>
-      </div>
-      <div id="legend" class="legend"></div>
-      <div id="status-line" class="status-line" role="status"></div>
-    </div>
-
-    <div class="metrics" id="metrics" aria-label="Performance metrics"></div>
-
-    <div class="panel" id="benchmark">
-      <div class="chart-head">
-        <div>
-          <h2>Measured benchmark — hand PID vs optimised PID vs MPC</h2>
-          <p class="hint">Computed live in your browser from the simulator (identical disturbance for all three). IAE = ∫|error| dt, lower is better. The pattern is the lesson: optimised PID wins on easy plants, MPC wins where dead time bites.</p>
-        </div>
-        <button id="btn-benchmark" class="btn ghost small" type="button">Re-run benchmark</button>
-      </div>
-      <div class="table-wrap">
-        <table id="benchmark-table">
-          <thead><tr>
-            <th>Preset plant</th><th>Hand PID IAE</th><th>Optimised PID IAE</th>
-            <th>MPC IAE</th><th>Winner</th><th>vs hand PID</th>
-          </tr></thead>
-          <tbody id="benchmark-body">
-            <tr><td colspan="6" class="hint">Running 12 closed-loop simulations + 4 auto-tune searches…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="chart-head">
-        <h2>Saved runs — head-to-head</h2>
-        <button id="btn-clear-runs" class="btn ghost small" type="button">Clear all</button>
-      </div>
-      <div class="table-wrap">
-        <table id="runs-table">
-          <thead><tr>
-            <th>Run</th><th>Controller</th><th>Rise (s)</th><th>Overshoot</th>
-            <th>Settle 2% (s)</th><th>IAE</th><th>Steady err</th><th>Cost</th><th></th>
-          </tr></thead>
-          <tbody id="runs-body"></tbody>
-        </table>
-        <p id="runs-empty" class="hint">No saved runs yet. Tune something, hit “Save run to compare”, change the gains, and overlay the curves to see exactly what your change bought you.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ======================= right: autotune + export ======================= -->
-  <aside class="panel side" aria-label="Auto-tuning and export">
-    <section>
-      <h2>Auto-tune</h2>
-      <p class="hint">Three honest ways to get gains, all evaluated on the exact simulated loop (disturbance included):</p>
-      <div class="stack">
-        <button id="btn-zn" class="btn" type="button">Ziegler–Nichols <span>reaction curve</span></button>
-        <button id="btn-imc" class="btn" type="button">IMC / SIMC <span>robust FOPDT tuning</span></button>
-        <button id="btn-opt" class="btn accent" type="button">Optimise IAE <span>coordinate search on Kp·Ki·Kd</span></button>
-      </div>
-      <div id="autotune-result" class="result-box" hidden></div>
-    </section>
-
-    <section>
-      <h2>What am I looking at?</h2>
-      <ul class="explainer">
-        <li><strong>IAE</strong> — ∫|error| dt. One number for “how wrong, for how long”. Lower is better; it is what the optimiser minimises (plus overshoot &amp; saturation penalties).</li>
-        <li><strong>Dead time</strong> is the PID killer: the loop reacts to old news. Switch the thermal preset to MPC and watch it plan around the delay.</li>
-        <li><strong>Anti-windup</strong> is on: conditional integration stops the integrator charging up while the actuator is saturated. Shrink u<sub>max</sub> and try to break it.</li>
-        <li><strong>Derivative on measurement</strong> — no setpoint kick, with a first-order filter (N).</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Export / import</h2>
-      <div class="stack">
-        <button id="btn-export-json" class="btn" type="button">Download parameters (JSON)</button>
-        <button id="btn-export-csv" class="btn" type="button">Download curves (CSV)</button>
-        <label class="btn file-btn">Import parameters (JSON)
-          <input type="file" id="import-file" accept="application/json,.json" hidden>
-        </label>
-        <button id="btn-copy-gains" class="btn ghost" type="button">Copy gains as C / Arduino snippet</button>
-      </div>
-      <p class="hint">The JSON round-trips: export, tweak, re-import — or share the whole experiment as a link (config lives in the URL hash, nothing leaves your machine).</p>
-    </section>
-
-    <section class="fineprint">
-      <h2>Under the hood</h2>
-      <p>Continuous plants integrated with RK4 under a zero-order hold at 100 Hz. MPC discretises the plant exactly, augments a dead-time shift register, and solves the constrained QP every 0.1 s with an offset-free input-disturbance observer. The simulation core is one dependency-free file, unit-tested under Node.</p>
-    </section>
-  </aside>
+<div>
+<button id="sample">↻ Example</button> <button id="csv">Export data ↓</button>
+</div>
+</div>
+<div class="grid">
+<div>
+<section>
+<div class="row">
+<b id="source">
+</b>
+<span>
+<span class="amber">● Samples</span>　<span style="color:var(--accent)">━ Model</span>
+</span>
+</div>
+<aside id="cursor">Move across the scope to inspect samples.</aside>
+<div id="scope">
+</div>
+<div id="residual">
+</div>
+<output class="stats" id="stats">
+</output>
+</section>
+<section>
+<div class="row">
+<h2>Closed-loop preview</h2>
+<button id="openLab" class="primary">Open in PID & MPC lab ↗</button>
+</div>
+<div class="row modes">
+<button id="nominal" aria-pressed="true">Nominal</button>
+<button id="sweep">Parameter sweep</button>
+<button id="exportSweep">Table ↓</button>
+</div>
+<div id="preview">
+</div>
+<div id="matrix">
+</div>
+<aside id="summary">
+</aside>
+</section>
+</div>
+<div>
+<section>
+<small>01 / Import</small>
+<h2>Identify a plant</h2>
+<label>Step data · t, u, y<span class="pick">Browse CSV…</span>
+<input class="picker" type="file" id="file" accept=".csv,.txt">
+</label>
+<aside>Time in seconds, input and output. Record one step after a steady baseline.</aside>
+<div id="notice" role="status">
+</div>
+<hr>
+<small>02 / IMC tuning</small>
+<div id="formula">
+</div>
+<label>Response time <output id="time">
+</output>
+<input type="range" id="speed" min="10" max="180" value="55">
+</label>
+<div id="gains">
+</div>
+<button id="reset">Restore IMC gains</button>
+<aside>Parallel PID · unit step · derivative on measurement</aside>
+</section>
+<section>
+<small>03 / ESP32</small>
+<h2>Controller bench</h2>
+<p>Run firmware against a simulated plant over USB or load a Wokwi serial log.</p>
+<button id="connect">Connect USB</button> <button id="send" disabled>Run PID</button>
+<aside id="status" role="status">Disconnected</aside>
+<label>Firmware log<span class="pick">Open log…</span>
+<input class="picker" type="file" id="log" accept=".txt,.csv">
+</label>
+<button id="command">Save serial command ↓</button>
+</section>
+</div>
+</div>
+<section id="live" hidden>
+<h2>Firmware response · simulated plant</h2>
+<div id="trace">
+</div>
+<output id="readout">
+</output>
+<button id="saveLog">Save trace ↓</button>
+</section>
 </main>
-
-<footer>
-  <p>TuneLoop · built for GenHacks (Robotics &amp; IoT) · AI assistance disclosed in <code>DEVPOST.md</code> · works from <code>file://</code> — just open <code>index.html</code></p>
-</footer>
-
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-
-<script src="sim.js"></script>
-<script src="app.js"></script>
+<script src="sim.js">
+</script>
+<script src="identify.js">
+</script>
+<script src="sweep.js">
+</script>
+<script src="bench.js">
+</script>
 </body>
 </html>
+

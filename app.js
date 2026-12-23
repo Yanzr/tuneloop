@@ -246,7 +246,7 @@
       html = '<span class="warn">Actuator saturated ' + fmt(result.saturatedFraction * 100, 0) +
         '% of the run.</span> Anti-windup is containing the integrator, but a bigger actuator (or gentler gains) would track better.';
     } else if ((m.overshoot || 0) > 25) {
-      html = '<span class="warn">Overshoot ' + fmt(m.overshoot, 0) + '%</span> — lively, but on real hardware that is a crashed drone / spilled tank. More Kd or less Kp.';
+      html = '<span class="warn">Overshoot ' + fmt(m.overshoot, 0) + '%</span>. Compare a lower proportional gain.';
     } else if (Math.abs(m.steadyStateError) > 0.05 * Math.max(0.2, Math.abs(cfg.setpoint))) {
       html = '<span class="warn">Steady-state error ' + fmt(m.steadyStateError, 3) +
         ' remains.</span> ' + (cfg.controller.mode === 'pid' && cfg.controller.Ki === 0

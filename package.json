@@ -1,0 +1,9 @@
+{
+  "name": "tuneloop",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "version": "2.0.0",
+  "description": "Identify a process, tune its controller and test how the loop behaves when the plant changes."
+}
