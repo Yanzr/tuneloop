@@ -1,9 +1,12 @@
 # Devpost submission — TuneLoop
 
 > Copy-paste source for the Devpost project page. Deadline: 2026-12-27 06:00
-> (Beijing time). Track: Robotics & IoT. Remember to attach: ≤3-minute demo
-> video (script in `VIDEO_SCRIPT.md`), public code repository link, and this
-> AI-use disclosure.
+> (Beijing time). Track: Robotics & IoT.
+>
+> **Code repository:** https://github.com/Yanzr/tuneloop
+> **Demo video (≤3 min):** YOUTUBE_LINK_TBD  (local file: `demo.mp4`, cover: `thumbnail.png`)
+> **Try it:** open `index.html` from the repository — 100% offline, zero
+> dependencies — and press **▶ Run the 60-second guided demo**.
 
 ## Project name
 
@@ -58,6 +61,11 @@ dead time defeats PID and rewards MPC — with numbers, not vibes.
   over (Kp, Ki, Kd) scored on the exact simulated loop.
 - **Export & share**: parameter JSON (re-importable), curve CSV, gains as a
   C/Arduino snippet, whole-experiment share links (config in the URL hash).
+- **One-click guided demo**: a 4-step auto-advancing tour (hand PID →
+  optimised PID → MPC → Arduino export) on the dead-time plant, curves
+  overlaid, measured IAE in the banner — built for judges with 60 seconds.
+- **Live measured benchmark table** on the page: all four presets × three
+  controllers re-simulated in the browser on load; nothing hard-coded.
 - **100% offline, zero dependencies, no build step** — open `index.html`.
 
 Measured on the presets (same disturbance for all): the IAE optimiser cuts
@@ -70,7 +78,7 @@ MPC (IAE 2.123) beats both the default PID (3.391) and the optimised PID
 Vanilla HTML/CSS/JavaScript, deliberately. The numerics live in one pure,
 DOM-free module (`sim.js`, ~700 lines) that runs identically in the
 browser and under Node, which is what makes the core unit-testable without a
-framework: **21 tests** (`node --test sim.test.js`) check the plant
+framework: **26 tests** (`node --test sim.test.js`) check the plant
 models against analytic solutions, PID against textbook behaviour (P-only
 offset, anti-windup under saturation, no derivative kick), FOPDT
 identification accuracy, optimiser improvement on every preset, and MPC
@@ -110,7 +118,7 @@ calls — it works from `file://` on a lab bench with no Wi-Fi.
 - A **real constrained MPC** (not a PID in a trench coat) running at
   interactive rates in a static page, dead time and input limits included.
 - **Analytically verified numerics**: plant responses match closed-form
-  solutions; the discrete MPC model matches the continuous plant; 21/21
+  solutions; the discrete MPC model matches the continuous plant; 26/26
   tests pass with zero test dependencies.
 - The **measured PID-vs-MPC crossover** on dead time, reproduced live in the
   demo — the tool teaches the theory it implements.
@@ -153,12 +161,14 @@ test runner. No runtime dependencies.
 AI tools were used in building this project, as permitted by the hackathon
 rules with disclosure. Specifically: an AI assistant (Muse) was used for
 code generation (simulation core, UI, and tests), debugging support, and
-drafting this submission text and the demo-video script, working from the
+drafting this submission text and the demo-video script, and generating the
+demo-video frames programmatically from real simulation output, working from the
 author's specification of the control-theoretic design (plant families, PID
 structure, MPC formulation, auto-tuning methods, and metrics). The author —
 a control-engineering master's student — directed the design, reviewed the
 generated code, and verified the results through the automated test suite
 (analytic plant checks, MPC offset-free regression test) and manual
-simulation experiments reported above. No AI-generated media is used in the
-product itself; the application contains no AI/ML features and makes no
+simulation experiments reported above. The demo video's frames are AI-assisted renders of genuine simulation data
+(curves exported from `sim.js`, captioned for silent viewing); no
+AI-generated media is used in the product itself; the application contains no AI/ML features and makes no
 network calls.

@@ -1,5 +1,10 @@
 # Demo video script — TuneLoop (≤ 3:00)
 
+> **Shipped video:** `demo.mp4` (1920×1080, captioned for silent viewing,
+> curves drawn from real `sim.js` output; cover `thumbnail.png`). Upload it
+> and paste the link into `DEVPOST.md` replacing `YOUTUBE_LINK_TBD`.
+> The voice-over script below is an optional re-record version.
+
 **Format:** screen recording of `index.html` (full-screen browser, 1080p),
 English voice-over (record live or TTS), captions on. Total narration
 ≈ 400 words ≈ 2:40 at a natural pace, leaving breathing room under the

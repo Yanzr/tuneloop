@@ -7,7 +7,18 @@ offline web page with zero dependencies.**
 Built for **GenHacks** (Robotics & IoT track). No build step, no backend, no
 network calls: open `index.html` from `file://` or any static host and it runs.
 
-**Tests:** 21 passing · **Dependencies:** 0 · **Offline:** yes
+**Code:** https://github.com/Yanzr/tuneloop · **Demo video:** YOUTUBE_LINK_TBD
+(local copy: `demo.mp4`, cover: `thumbnail.png`)
+
+> **Headline result (measured by the simulator, guarded by tests):** on the
+> dead-time thermal plant, constrained MPC cuts IAE by **37%** versus
+> hand-tuned PID (3.39 → 2.12) and still beats the IAE-optimised PID (2.75).
+> On the quadcopter-altitude plant, one-click auto-tune cuts IAE by **76%**
+> (1.40 → 0.33). Press **▶ Run the 60-second guided demo** on the page to see
+> the whole story — hand PID → optimised PID → MPC → Arduino export — with
+> the curves overlaid.
+
+**Tests:** 26 passing · **Dependencies:** 0 · **Offline:** yes
 
 ## Quick start
 
@@ -24,6 +35,16 @@ node --test sim.test.js
 ```
 
 ## What you can do
+
+- **One-click guided demo**: a 4-step, auto-advancing tour of the dead-time
+  thermal chamber (hand-tuned PID → IAE-optimised PID → constrained MPC →
+  Arduino export), each step applied live with the previous curves overlaid
+  and the measured IAE in the banner. Steps are built by `buildDemoSteps()`
+  in `sim.js`, so the narration can never drift from the simulator.
+- **Live measured benchmark**: the page re-runs all four presets × three
+  controllers on load and renders the head-to-head IAE table below — nothing
+  is hard-coded; `benchmarkPresets()` in `sim.js` computes it and the test
+  suite guards the headline percentages.
 
 - **Four plant families**, all simulated as continuous systems (RK4, 100 Hz,
   zero-order hold): first-order `K/(τs+1)`, second-order
@@ -69,7 +90,9 @@ Default preset PID vs. the built-in optimiser vs. MPC, same disturbance:
 | Thermal chamber (dead time) | 3.391 | 2.754 | **2.123** |
 
 The pattern is the lesson: a well-optimised PID is hard to beat on easy
-plants, but dead time is where MPC's prediction earns its keep.
+plants, but dead time is where MPC's prediction earns its keep. This exact
+table is rendered live on the page (and reproduced by
+`node -e "console.log(require('./sim.js').benchmarkPresets())"`).
 
 ## How it works
 
@@ -79,8 +102,11 @@ styles.css    dark lab theme, responsive 3-column layout
 sim.js         pure simulation core — plants, PID, MPC, metrics,
                   auto-tuning, export. No DOM. Runs identically in the
                   browser (window.TuneLoop) and in Node (module.exports).
-app.js         UI state, canvas chart, controls, saved runs, downloads
-sim.test.js 21 tests (node:test, zero dependencies)
+app.js         UI state, canvas chart, controls, saved runs, guided demo,
+                  live benchmark table, downloads
+demo.mp4       ≤3-minute demo video (real simulation curves, captioned)
+thumbnail.png  video / project cover
+sim.test.js 26 tests (node:test, zero dependencies)
 ```
 
 Key numerics in `sim.js`:
@@ -102,7 +128,7 @@ Key numerics in `sim.js`:
 
 ```bash
 node --test sim.test.js
-# ℹ tests 21 · pass 21 · fail 0
+# ℹ tests 26 · pass 26 · fail 0
 ```
 
 Coverage includes analytic checks (first-order step vs `K(1−e^(−t/τ))`,
@@ -125,6 +151,8 @@ round-trips.
 
 ## AI-use disclosure
 
-This project was built with AI assistance (code generation, test writing and
-documentation drafting), directed and reviewed by the author. See
-`DEVPOST.md` for the full disclosure submitted with the hackathon entry.
+This project was built with AI assistance (code generation, test writing,
+documentation drafting, and generating the demo-video frames from real
+simulation data), directed and reviewed by the author. See `DEVPOST.md` for
+the full disclosure submitted with the hackathon entry. The application
+itself contains no AI/ML features and makes no network calls.

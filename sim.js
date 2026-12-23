@@ -649,6 +649,140 @@
     }
   ];
 
+  /* ----------------- benchmark, guided demo, snippets ----------------- */
+
+  /** Percentage by which `value` improves on `baseline` (lower is better). */
+  function improvementPercent(baseline, value) {
+    if (!Number.isFinite(baseline) || !Number.isFinite(value) || baseline <= 0) return 0;
+    return (1 - value / baseline) * 100;
+  }
+
+  function metricSummary(result) {
+    const m = result.metrics;
+    return {
+      iae: m.iae, overshoot: m.overshoot, settlingTime: m.settlingTime,
+      riseTime: m.riseTime, steadyStateError: m.steadyStateError, cost: result.cost
+    };
+  }
+
+  /**
+   * Head-to-head benchmark on every preset: default (hand-tuned) PID vs
+   * IAE-optimised PID vs constrained MPC, identical disturbance for all
+   * three. This is the table the UI renders and the README quotes; it is
+   * computed live from the simulator, never hard-coded.
+   */
+  function benchmarkPresets() {
+    return PRESETS.map((preset) => {
+      const pidCfg = normalizeConfig(JSON.parse(JSON.stringify(preset.config)));
+      pidCfg.controller.mode = 'pid';
+      const opt = optimizePID(pidCfg);
+      const optCfg = JSON.parse(JSON.stringify(pidCfg));
+      Object.assign(optCfg.controller, opt.gains);
+      const mpcCfg = JSON.parse(JSON.stringify(pidCfg));
+      mpcCfg.controller.mode = 'mpc';
+      const controllers = {
+        pid: { label: 'Hand-tuned PID', ...metricSummary(simulate(pidCfg)) },
+        optimized: {
+          label: 'Optimised PID', gains: opt.gains, evaluations: opt.evaluations,
+          ...metricSummary(simulate(optCfg))
+        },
+        mpc: { label: 'Constrained MPC', ...metricSummary(simulate(mpcCfg)) }
+      };
+      const winner = Object.keys(controllers)
+        .reduce((best, key) => (controllers[key].iae < controllers[best].iae ? key : best), 'pid');
+      return {
+        id: preset.id, name: preset.name, plantType: pidCfg.plant.type,
+        controllers, winner,
+        improvementVsPidPercent: improvementPercent(
+          controllers.pid.iae, controllers[winner].iae)
+      };
+    });
+  }
+
+  /** Aggregate the headline numbers quoted in the hero / README / video. */
+  function benchmarkSummary(rows) {
+    const byId = {};
+    rows.forEach((r) => { byId[r.id] = r; });
+    const thermal = byId.thermal;
+    const bestOptimised = rows.reduce((best, r) => {
+      const pct = improvementPercent(r.controllers.pid.iae, r.controllers.optimized.iae);
+      return pct > best.percent ? { id: r.id, name: r.name, percent: pct } : best;
+    }, { id: null, name: null, percent: -Infinity });
+    return {
+      thermalMpcVsPidPercent: thermal
+        ? improvementPercent(thermal.controllers.pid.iae, thermal.controllers.mpc.iae) : 0,
+      thermalMpcIae: thermal ? thermal.controllers.mpc.iae : null,
+      thermalPidIae: thermal ? thermal.controllers.pid.iae : null,
+      bestOptimised,
+      mpcWins: rows.filter((r) => r.winner === 'mpc').map((r) => r.id),
+      optimizedWins: rows.filter((r) => r.winner === 'optimized').map((r) => r.id)
+    };
+  }
+
+  /**
+   * The one-click guided demo: the dead-time thermal chamber, taken from
+   * hand-tuned PID to IAE-optimised PID to MPC, then exported to hardware.
+   * Each step carries the exact config to apply and the metrics the UI
+   * will show, so the demo can never drift from the simulator.
+   */
+  function buildDemoSteps() {
+    const thermal = PRESETS.find((p) => p.id === 'thermal');
+    const base = normalizeConfig(JSON.parse(JSON.stringify(thermal.config)));
+    const opt = optimizePID(base);
+    const optCfg = JSON.parse(JSON.stringify(base));
+    optCfg.controller.mode = 'pid';
+    Object.assign(optCfg.controller, opt.gains);
+    const mpcCfg = JSON.parse(JSON.stringify(base));
+    mpcCfg.controller.mode = 'mpc';
+    const step = (id, title, caption, config) => ({
+      id, title, caption,
+      config: normalizeConfig(config),
+      metrics: metricSummary(simulate(config))
+    });
+    const steps = [
+      step('hand-pid', 'Step 1 · Hand-tuned PID meets dead time',
+        'A thermal chamber with 1.2 s of transport delay. The hand-tuned PID ' +
+        'reacts to old news: slow rise, a long tail, and a visible sag when the ' +
+        'load disturbance hits at t = 16 s. Note the IAE — this is the number to beat.',
+        base),
+      step('optimised-pid', 'Step 2 · Auto-tune: IAE coordinate search',
+        'One click searches (Kp, Ki, Kd) over ' + opt.evaluations + ' closed-loop ' +
+        'simulations, disturbance included. Same PID structure, better gains — ' +
+        'but dead time still caps what feedback alone can do.',
+        optCfg),
+      step('mpc', 'Step 3 · MPC plans around the delay',
+        'MPC carries the 1.2 s delay inside its prediction model and re-solves a ' +
+        'constrained QP every 0.1 s. It acts before the error shows up — the ' +
+        'lowest IAE of the three, with hard actuator limits respected.',
+        mpcCfg),
+      step('export', 'Step 4 · Take it to hardware',
+        'The winning gains export as a C / Arduino snippet (below), parameters ' +
+        'as JSON, curves as CSV — or share the whole experiment as a link. ' +
+        'From browser lab bench to firmware in one copy-paste.',
+        optCfg)
+    ];
+    steps[3].snippet = arduinoSnippet(optCfg);
+    return steps;
+  }
+
+  /** C / Arduino snippet for the current controller (PID gains or MPC spec). */
+  function arduinoSnippet(input) {
+    const cfg = normalizeConfig(input);
+    const k = cfg.controller;
+    const f = (v, d) => Number(v).toFixed(d);
+    if (k.mode === 'mpc') {
+      return '// TuneLoop MPC: horizon=' + k.mpc.horizon +
+        ' controlHorizon=' + k.mpc.controlHorizon +
+        ' Q=' + f(k.mpc.Q, 3) + ' dR=' + f(k.mpc.dR, 4) + ' R=' + f(k.mpc.R, 4) +
+        ' dt=' + k.mpc.dt + 's, u in [' + k.umin + ', ' + k.umax + ']';
+    }
+    return '// TuneLoop PID (parallel form, derivative on measurement, N=' + k.N + ')\n' +
+      'const float KP = ' + f(k.Kp, 4) + 'f;\n' +
+      'const float KI = ' + f(k.Ki, 4) + 'f;  // per second\n' +
+      'const float KD = ' + f(k.Kd, 4) + 'f;  // seconds\n' +
+      'const float U_MIN = ' + f(k.umin, 2) + 'f, U_MAX = ' + f(k.umax, 2) + 'f;';
+  }
+
   return {
     PLANT_TYPES, PRESETS,
     defaultConfig, normalizeConfig, effectiveDelay,
@@ -656,6 +790,8 @@
     simulate, computeMetrics, tuningCost,
     estimateFOPDT, zieglerNichols, imcTuning, optimizePID,
     toCSV, configToJSON, configFromJSON,
+    improvementPercent, benchmarkPresets, benchmarkSummary,
+    buildDemoSteps, arduinoSnippet,
     _internals: { solveLinear, matMul, matVec, buildMpc, mpcMove }
   };
 });

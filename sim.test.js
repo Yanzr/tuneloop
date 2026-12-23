@@ -254,3 +254,75 @@ test('normalizeConfig clamps nonsense instead of crashing', () => {
   const r = TL.simulate(c);
   assert.ok(r.y.every(Number.isFinite));
 });
+
+/* ---------------- benchmark / guided demo / snippets ---------------- */
+
+test('benchmark: every preset, three controllers, honest winner', () => {
+  const rows = TL.benchmarkPresets();
+  assert.equal(rows.length, TL.PRESETS.length);
+  for (const row of rows) {
+    for (const key of ['pid', 'optimized', 'mpc']) {
+      assert.ok(Number.isFinite(row.controllers[key].iae), row.id + ' ' + key + ' IAE finite');
+      assert.ok(row.controllers[key].iae > 0);
+    }
+    const iaes = ['pid', 'optimized', 'mpc'].map((k) => row.controllers[k].iae);
+    assert.equal(row.controllers[row.winner].iae, Math.min(...iaes), row.id + ' winner is min IAE');
+    assert.ok(row.improvementVsPidPercent >= 0, row.id + ' winner no worse than hand PID');
+    assert.ok(row.controllers.optimized.evaluations > 20, row.id + ' optimiser searched');
+  }
+  const thermal = rows.find((r) => r.id === 'thermal');
+  assert.equal(thermal.winner, 'mpc', 'dead time is where MPC wins');
+  const altitude = rows.find((r) => r.id === 'altitude');
+  assert.equal(altitude.winner, 'optimized', 'easy plant: optimised PID wins');
+});
+
+test('benchmark summary: headline percentages match the raw numbers', () => {
+  const rows = TL.benchmarkPresets();
+  const s = TL.benchmarkSummary(rows);
+  // Quoted in the hero, README and demo video — guard them.
+  assert.ok(s.thermalMpcVsPidPercent > 30 && s.thermalMpcVsPidPercent < 45,
+    'thermal MPC vs PID ~37%, got ' + s.thermalMpcVsPidPercent);
+  assert.ok(s.bestOptimised.percent > 70, 'best auto-tune gain >70%, got ' + s.bestOptimised.percent);
+  assert.deepEqual(s.mpcWins, ['thermal']);
+  assert.equal(s.optimizedWins.length, 3);
+  approx(s.thermalPidIae, 3.391, 0.01, 'thermal PID IAE');
+  approx(s.thermalMpcIae, 2.123, 0.01, 'thermal MPC IAE');
+});
+
+test('guided demo steps: IAE strictly improves hand PID -> optimised -> MPC', () => {
+  const steps = TL.buildDemoSteps();
+  assert.equal(steps.length, 4);
+  for (const s of steps) {
+    assert.ok(s.title.length > 5 && s.caption.length > 40, s.id + ' has title + caption');
+    assert.equal(s.config.plant.type, 'deadtime', s.id + ' stays on the thermal plant');
+    assert.ok(Number.isFinite(s.metrics.iae));
+  }
+  assert.equal(steps[0].config.controller.mode, 'pid');
+  assert.equal(steps[1].config.controller.mode, 'pid');
+  assert.equal(steps[2].config.controller.mode, 'mpc');
+  assert.ok(steps[1].metrics.iae < steps[0].metrics.iae, 'auto-tune beats hand tuning');
+  assert.ok(steps[2].metrics.iae < steps[1].metrics.iae, 'MPC beats optimised PID on dead time');
+  assert.match(steps[3].snippet, /const float KP = /);
+  // Step configs are directly simulatable and reproduce the advertised IAE.
+  approx(TL.simulate(steps[2].config).metrics.iae, steps[2].metrics.iae, 1e-9, 'demo MPC IAE honest');
+});
+
+test('improvementPercent handles edges', () => {
+  approx(TL.improvementPercent(2, 1), 50, 1e-9);
+  approx(TL.improvementPercent(1, 1.5), -50, 1e-9, 'worse is negative');
+  assert.equal(TL.improvementPercent(0, 1), 0);
+  assert.equal(TL.improvementPercent(NaN, 1), 0);
+  assert.equal(TL.improvementPercent(1, Infinity), 0);
+});
+
+test('arduino snippet: PID gains and MPC spec', () => {
+  const pid = TL.arduinoSnippet(TL.PRESETS[3].config);
+  assert.match(pid, /KP = 0\.9000f/);
+  assert.match(pid, /KI = 0\.2800f/);
+  assert.match(pid, /U_MIN = -4\.00f, U_MAX = 4\.00f/);
+  const mpcCfg = clone(TL.PRESETS[3].config);
+  mpcCfg.controller.mode = 'mpc';
+  const mpc = TL.arduinoSnippet(mpcCfg);
+  assert.match(mpc, /TuneLoop MPC: horizon=28/);
+  assert.match(mpc, /u in \[-4, 4\]/);
+});

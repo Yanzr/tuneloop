@@ -451,11 +451,11 @@
   }
 
   /* ---------------- saved runs ---------------- */
-  function saveRun() {
+  function saveRun(customName) {
     runCounter++;
     const runObj = {
       id: runCounter,
-      name: 'Run ' + runCounter + ' · ' + (cfg.controller.mode === 'mpc' ? 'MPC' : 'PID'),
+      name: customName || ('Run ' + runCounter + ' · ' + (cfg.controller.mode === 'mpc' ? 'MPC' : 'PID')),
       color: PALETTE[(runCounter - 1) % PALETTE.length],
       config: clone(cfg),
       result: clone({ t: result.t, y: result.y, u: result.u, metrics: result.metrics, cost: result.cost }),
@@ -464,7 +464,10 @@
     savedRuns.push(runObj);
     renderRuns();
     renderChart(); renderLegend();
-    toast('Saved ' + runObj.name + ' (' + controllerSummary(cfg) + '). Change something and compare.');
+    if (!customName) {
+      toast('Saved ' + runObj.name + ' (' + controllerSummary(cfg) + '). Change something and compare.');
+    }
+    return runObj;
   }
 
   function renderRuns() {
@@ -587,12 +590,131 @@
     ta.remove();
   }
 
+  /* ---------------- measured benchmark ---------------- */
+  function renderBenchmark() {
+    const body = $('benchmark-body');
+    const rows = TL.benchmarkPresets();
+    const cell = (row, key) => {
+      const c = row.controllers[key];
+      const win = row.winner === key;
+      return '<td' + (win ? ' class="winner"' : '') + '>' + fmt(c.iae, 3) +
+        '<br><span class="hint">overshoot ' + fmt(c.overshoot, 1) + '%</span></td>';
+    };
+    body.innerHTML = rows.map((row) =>
+      '<tr><td>' + row.name + '</td>' +
+      cell(row, 'pid') + cell(row, 'optimized') + cell(row, 'mpc') +
+      '<td><span class="win-tag">' + row.controllers[row.winner].label + '</span></td>' +
+      '<td class="winner">−' + fmt(row.improvementVsPidPercent, 0) + '% IAE</td></tr>'
+    ).join('');
+    return rows;
+  }
+
+  /* ---------------- one-click guided demo ---------------- */
+  // Thermal chamber story arc: hand PID -> optimised PID -> MPC -> export.
+  // Steps (configs, captions, metrics) come from sim.js buildDemoSteps(),
+  // so what the banner claims is exactly what the simulator computes.
+  let demo = null; // { steps, index, timer, paused }
+  const DEMO_STEP_MS = 9000;
+
+  function demoApply(index) {
+    const step = demo.steps[index];
+    demo.index = index;
+    cfg = TL.normalizeConfig(clone(step.config));
+    renderPresets('thermal');
+    refreshControls(); persist(); run();
+    // Overlay the previous controllers so each step is a visual comparison.
+    if (index === 1) { /* hand PID already saved at step 0 */ }
+    if (index === 2 && !savedRuns.some((r) => r.name.indexOf('Optimised') === 0)) {
+      // Save optimised PID before MPC becomes the current (teal) curve.
+      const keep = clone(cfg);
+      cfg = TL.normalizeConfig(clone(demo.steps[1].config)); run();
+      saveRun('Optimised PID (demo)');
+      cfg = keep; refreshControls(); run();
+    }
+    if (index === 0 && !savedRuns.some((r) => r.name.indexOf('Hand-tuned') === 0)) {
+      saveRun('Hand-tuned PID (demo)');
+    }
+    renderRuns(); renderChart(); renderLegend();
+
+    $('demo-title').textContent = step.title;
+    $('demo-caption').textContent = step.caption;
+    const base = demo.steps[0].metrics.iae;
+    const vs = index === 0 ? 'baseline to beat'
+      : fmt(TL.improvementPercent(base, step.metrics.iae), 0) + '% lower IAE than hand-tuned PID';
+    $('demo-metrics').textContent = 'IAE ' + fmt(step.metrics.iae, 3) +
+      ' · overshoot ' + fmt(step.metrics.overshoot, 1) + '% · ' + vs +
+      '  ·  ' + controllerSummary(cfg);
+    const snippet = $('demo-snippet');
+    snippet.hidden = !step.snippet;
+    snippet.textContent = step.snippet || '';
+    $('demo-progress').innerHTML = demo.steps.map((_, i) =>
+      '<i class="' + (i <= index ? 'on' : '') + '"></i>').join('');
+    $('demo-back').disabled = index === 0;
+    $('demo-next').textContent = index === demo.steps.length - 1 ? 'Finish ✓' : 'Next →';
+    $('demo-pause').textContent = demo.paused ? 'Resume auto-play' : 'Pause';
+    demoSchedule();
+  }
+
+  function demoSchedule() {
+    clearTimeout(demo.timer);
+    if (demo.paused || demo.index >= demo.steps.length - 1) return;
+    demo.timer = setTimeout(() => { if (demo) demoApply(demo.index + 1); }, DEMO_STEP_MS);
+  }
+
+  function startDemo() {
+    const btn = $('btn-demo');
+    btn.disabled = true;
+    btn.textContent = 'Preparing demo…';
+    // Let the button repaint before the optimiser search (~0.1 s).
+    setTimeout(() => {
+      savedRuns = []; runCounter = 0; renderRuns();
+      demo = { steps: TL.buildDemoSteps(), index: 0, timer: null, paused: false };
+      $('demo-banner').hidden = false;
+      demoApply(0);
+      $('demo-banner').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      btn.disabled = false;
+      btn.textContent = '▶ Run the 60-second guided demo';
+    }, 30);
+  }
+
+  function exitDemo(finished) {
+    if (demo) clearTimeout(demo.timer);
+    demo = null;
+    $('demo-banner').hidden = true;
+    toast(finished
+      ? 'Demo complete — the curves stay overlaid below. Now break something: drag Kp, shrink umax, inject a bigger disturbance.'
+      : 'Demo exited. Your current tuning is untouched in the panels.');
+  }
+
   /* ---------------- wiring ---------------- */
   function init() {
     renderPresets(null);
     refreshControls();
     run();
     renderRuns();
+    // Benchmark after first paint (12 sims + 4 optimiser searches, ~0.4 s).
+    setTimeout(renderBenchmark, 60);
+    $('btn-benchmark').addEventListener('click', () => {
+      $('benchmark-body').innerHTML =
+        '<tr><td colspan="6" class="hint">Re-running…</td></tr>';
+      setTimeout(() => { renderBenchmark(); toast('Benchmark re-measured live from the simulator.'); }, 30);
+    });
+    $('btn-demo').addEventListener('click', startDemo);
+    $('demo-next').addEventListener('click', () => {
+      if (!demo) return;
+      if (demo.index >= demo.steps.length - 1) exitDemo(true);
+      else demoApply(demo.index + 1);
+    });
+    $('demo-back').addEventListener('click', () => {
+      if (demo && demo.index > 0) demoApply(demo.index - 1);
+    });
+    $('demo-pause').addEventListener('click', () => {
+      if (!demo) return;
+      demo.paused = !demo.paused;
+      $('demo-pause').textContent = demo.paused ? 'Resume auto-play' : 'Pause';
+      demoSchedule();
+    });
+    $('demo-exit').addEventListener('click', () => exitDemo(false));
 
     $('plant-type').addEventListener('change', (e) => {
       cfg.plant.type = e.target.value;
@@ -653,17 +775,7 @@
       e.target.value = '';
     });
     $('btn-copy-gains').addEventListener('click', () => {
-      const k = cfg.controller;
-      const snippet = cfg.controller.mode === 'mpc'
-        ? '// TuneLoop MPC: horizon=' + k.mpc.horizon + ' controlHorizon=' + k.mpc.controlHorizon +
-          ' Q=' + fmt(k.mpc.Q, 3) + ' dR=' + fmt(k.mpc.dR, 4) + ' R=' + fmt(k.mpc.R, 4) +
-          ' dt=' + k.mpc.dt + 's, u in [' + k.umin + ', ' + k.umax + ']'
-        : '// TuneLoop PID (parallel form, derivative on measurement, N=' + k.N + ')\n' +
-          'const float KP = ' + fmt(k.Kp, 4) + 'f;\n' +
-          'const float KI = ' + fmt(k.Ki, 4) + 'f;  // per second\n' +
-          'const float KD = ' + fmt(k.Kd, 4) + 'f;  // seconds\n' +
-          'const float U_MIN = ' + fmt(k.umin, 2) + 'f, U_MAX = ' + fmt(k.umax, 2) + 'f;';
-      copyText(snippet, 'Gains copied as a C / Arduino snippet.');
+      copyText(TL.arduinoSnippet(cfg), 'Gains copied as a C / Arduino snippet.');
     });
     $('btn-share').addEventListener('click', () => {
       const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(cfg))))
