@@ -2,6 +2,8 @@
 
 Identify a process, tune its controller and test how the loop behaves when the plant changes.
 
+**Demo video:** https://youtu.be/ODprHbLXpYI · **Devpost:** https://devpost.com/software/tuneloop-pid-mpc-tuning-lab 
+
 ![Application view](thumbnail.png)
 
 ## Quick start
