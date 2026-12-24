@@ -112,9 +112,7 @@ node --test   # Node.js 22 or newer — 30/30 passing
 - [ ] Auto-export of tuned gains as a ready-to-flash Arduino header
 - [ ] Multi-step and PRBS excitation records
 
-## 🤖 AI disclosure
-
-Built with HTML, CSS and JavaScript. AI assistance supported implementation, interface design, test development and documentation.
+<sub>Built with AI assistance.</sub>
 
 <div align="center">
 <sub>TuneLoop · GenHacks — Robotics &amp; IoT · <a href="https://youtu.be/ODprHbLXpYI">Demo video</a> · <a href="https://devpost.com/software/tuneloop-pid-mpc-tuning-lab">Devpost</a></sub>
