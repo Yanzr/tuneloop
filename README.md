@@ -33,8 +33,8 @@
 ## 🖼️ Gallery
 
 <div align="center">
-<img src="https://github.com/Yanzr/tuneloop/raw/main/screenshot-identification.png" alt="System identification view" width="49%">
-<img src="https://github.com/Yanzr/tuneloop/raw/main/screenshot-sweep.png" alt="Parameter sweep view" width="49%">
+<img src="https://cdn.jsdelivr.net/gh/Yanzr/tuneloop@main/screenshot-identification.png" alt="System identification view" width="49%">
+<img src="https://cdn.jsdelivr.net/gh/Yanzr/tuneloop@main/screenshot-sweep.png" alt="Parameter sweep view" width="49%">
 <br>
 <sub><b>Left:</b> step-response identification with residual &nbsp;·&nbsp; <b>Right:</b> ±25% gain / time-constant robustness sweep</sub>
 </div>
